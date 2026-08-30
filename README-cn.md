@@ -2,15 +2,37 @@
 
 [English](README.md) · **中文**
 
-用手机操控**电脑上的 Grok**。会话列表类似 Codex：标题、项目、最近、正在跑的会话。对话和新任务都在已经装好 `grok` 的那台电脑上执行，手机只是遥控器。
+用手机操控**电脑上的 Grok**。会话列表类似 Codex：标题、项目、最近、正在跑的会话。模型仍在已经登录 `grok` 的电脑上跑，手机只是遥控器。
 
-**与 xAI / SpaceXAI / OpenAI 无官方关系。** grok-codex 是围绕本机 Grok CLI 的独立配套工具。
+> 与 xAI / SpaceXAI / OpenAI 无官方关系。
 
-## Cloudflare 在这里干什么
+## 手机 📱
 
-[Cloudflare](https://www.cloudflare.com/) 是一家全球网络公司，常见用途是给网站做 CDN、防攻击、管域名。
+<p align="center">
+  <img src="docs/screenshots/mobile-login.png" width="230" alt="手机：动态码解锁">
+  &nbsp;
+  <img src="docs/screenshots/mobile-empty.png" width="230" alt="手机：空会话列表">
+  &nbsp;
+  <img src="docs/screenshots/mobile-new.png" width="230" alt="手机：新会话">
+</p>
 
-grok-codex 只用了其中一块：**Cloudflare Tunnel**，通过开源命令行 [`cloudflared`](https://github.com/cloudflare/cloudflared) 把本机一个端口接到 Cloudflare 的 HTTPS 域名上。
+<p align="center"><sub>手机空状态，来自正在运行的 grok-codex（iPhone 视口实拍）。</sub></p>
+
+## 电脑端 💻
+
+<p align="center">
+  <img src="docs/screenshots/pc-empty.png" width="820" alt="电脑：空会话列表">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/pc-pair.png" width="820" alt="电脑：配对页">
+</p>
+
+<p align="center"><sub>电脑空列表和配对页。截图里的配对密钥已打码。</sub></p>
+
+## 原理 ☁️
+
+[Cloudflare](https://www.cloudflare.com/) 是全球网络公司（CDN、防攻击、DNS）。grok-codex 只用其中一块：**Cloudflare Tunnel**，通过开源命令行 [`cloudflared`](https://github.com/cloudflare/cloudflared)。
 
 ```
 手机（4G / 外面的 Wi-Fi）
@@ -22,24 +44,23 @@ Cloudflare 边缘节点  (*.trycloudflare.com)
 grok-codex  -->  本机 grok  -->  ~/.grok/sessions
 ```
 
-电脑**不用**在路由器上开端口，也**不用**和手机同一 Wi-Fi。手机只连 Cloudflare，Cloudflare 再连你电脑里的 `cloudflared`。
+不用在路由器开端口，也不用同一 Wi-Fi。Quick Tunnel（`*.trycloudflare.com`）不用注册账号，每次启动域名会变。
 
-Quick Tunnel（`*.trycloudflare.com`）不用注册 Cloudflare 账号。每次启动域名会变。以后如果有 Cloudflare 账号，可以换成固定域名；仓库默认走零配置这条路。
+## 功能 ✨
 
-## 功能
+- 📂 Codex 风格 Recents：标题、项目、时间、实时会话
+- 💬 完整对话：用户、回复、思考、工具
+- 🆕 续聊，或选工作目录开新会话
+- 📡 4G 也能用（Cloudflare Tunnel）
+- 🔑 TOTP 第二因素（Google Authenticator / 1Password / 系统密码）
+- 🐍 无第三方 Python 依赖
 
-- 列出 `~/.grok/sessions` 里全部会话
-- 打开对话（用户、回复、思考、工具）
-- 续聊或选工作目录开新会话
-- 离开家里的 Wi-Fi 也能用
-- Google Authenticator 一类 TOTP 第二因素
-- 无第三方 Python 依赖
-
-## 用法
+## 安装 🚀
 
 ```bash
 git clone https://github.com/jaydonzhangsz-cpu/grok-codex.git
 cd grok-codex
+brew install cloudflared    # 如果还没有
 python3 grok-codex.py
 ```
 
@@ -51,12 +72,20 @@ python3 grok-codex.py
 python3 grok-codex.py --local
 ```
 
-安全说明见 [SECURITY.md](SECURITY.md)。默认会给 Grok 加上 `--always-approve`。
+## 安全 🔐
+
+远程访问是两把钥匙：配对链接 **加上** 动态码。光有链接不能看会话、也不能发消息。详见 [SECURITY.md](SECURITY.md)。
+
+默认 `--always-approve`，通过验证的人可以在电脑上改文件、跑命令。
 
 ```bash
 python3 grok-codex.py --rotate-token   # 换链接密钥
-python3 grok-codex.py --reset-2fa      # 换验证器，旧动态码立刻失效
+python3 grok-codex.py --reset-2fa      # 换验证器
 python3 grok-codex.py --ask            # 不要自动批准工具
 ```
 
 密钥在 `~/.grok-codex/auth.json`。如果以前用过 `~/.grokcodex` 或 `~/.grok-remote`，会自动拷一次。
+
+## 许可证
+
+MIT。见 [LICENSE](LICENSE)。
