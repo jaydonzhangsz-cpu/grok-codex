@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""GrokCodeX: control Grok on your computer from your phone."""
+"""grok-codex: control Grok on your computer from your phone."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ from typing import Any
 GROK_HOME = Path(os.environ.get("GROK_HOME") or Path.home() / ".grok")
 SESSIONS_ROOT = GROK_HOME / "sessions"
 ACTIVE_PATH = GROK_HOME / "active_sessions.json"
-AUTH_DIR = Path(os.environ.get("GROKCODEX_HOME") or Path.home() / ".grokcodex")
+AUTH_DIR = Path(os.environ.get("GROK_CODEX_HOME") or Path.home() / ".grok-codex")
 AUTH_FILE = AUTH_DIR / "auth.json"
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 DEFAULT_PORT = 8787
@@ -179,11 +179,11 @@ def totp_ok(secret: str, code: str) -> bool:
 
 def totp_uri(secret: str) -> str:
     host = socket.gethostname().split(".")[0]
-    label = urllib.parse.quote(f"GrokCodeX:{host}", safe=":")
+    label = urllib.parse.quote(f"grok-codex:{host}", safe=":")
     params = urllib.parse.urlencode(
         {
             "secret": secret,
-            "issuer": "GrokCodeX",
+            "issuer": "grok-codex",
             "algorithm": "SHA1",
             "digits": 6,
             "period": 30,
@@ -203,10 +203,15 @@ def save_auth(data: dict[str, str]) -> None:
 
 def load_auth(rotate_token: bool = False, reset_2fa: bool = False) -> dict[str, str]:
     data: dict[str, str] = {}
-    legacy = Path.home() / ".grok-remote" / "auth.json"
-    if not AUTH_FILE.exists() and legacy.exists():
-        AUTH_DIR.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(legacy, AUTH_FILE)
+    if not AUTH_FILE.exists():
+        for legacy in (
+            Path.home() / ".grokcodex" / "auth.json",
+            Path.home() / ".grok-remote" / "auth.json",
+        ):
+            if legacy.exists():
+                AUTH_DIR.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(legacy, AUTH_FILE)
+                break
     if AUTH_FILE.exists():
         try:
             raw = json.loads(AUTH_FILE.read_text())
@@ -722,7 +727,7 @@ def get_run(run_id: str) -> Run | None:
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "GrokCodeX/0.1"
+    server_version = "grok-codex/0.1"
 
     def log_message(self, fmt: str, *args: Any) -> None:
         sys.stderr.write("%s - %s\n" % (self.address_string(), fmt % args))
@@ -1175,7 +1180,7 @@ def print_banner(remote: str, local_url: str) -> None:
     line = "─" * 54
     print()
     print(line)
-    print("  GrokCodeX")
+    print("  grok-codex")
     print(f"  本机:   {local_url}")
     print(f"  手机:   {remote}")
     print("  4G / 任何网络打开上面的链接")
@@ -1189,7 +1194,7 @@ def print_banner(remote: str, local_url: str) -> None:
 def main() -> int:
     global _token, _totp_secret, _session_secret, _bind_host, _port, _yolo, _grok_bin, _lan_ip, _public_url
     parser = argparse.ArgumentParser(
-        description="GrokCodeX: control Grok on this computer from your phone"
+        description="grok-codex: control Grok on this computer from your phone"
     )
     parser.add_argument("--host", default=None, help="监听地址，默认公网模式为 127.0.0.1")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)

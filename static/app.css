@@ -23,17 +23,22 @@
 html,
 body {
   margin: 0;
+  width: 100%;
+  max-width: 100%;
   min-height: 100dvh;
   background: var(--bg);
   color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue",
     sans-serif;
   letter-spacing: -0.01em;
+  overflow-x: hidden;
+  overscroll-behavior-x: none;
 }
 
 body {
   padding: 0;
   overscroll-behavior: none;
+  position: relative;
 }
 
 button,
@@ -56,6 +61,9 @@ a {
 
 #app {
   min-height: 100dvh;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
 }
 
 .shell {
@@ -63,6 +71,8 @@ a {
   display: flex;
   flex-direction: column;
   padding-top: var(--safe-t);
+  overflow-x: hidden;
+  max-width: 100%;
 }
 
 .topbar {
@@ -229,18 +239,28 @@ a {
 }
 
 .chat {
-  min-height: 100dvh;
+  height: 100dvh;
+  max-height: 100dvh;
   display: flex;
   flex-direction: column;
   padding-top: var(--safe-t);
+  overflow: hidden;
+  touch-action: pan-y;
 }
 
 .thread {
   flex: 1;
+  min-height: 0;
+  min-width: 0;
   padding: 8px 16px 16px;
   display: flex;
   flex-direction: column;
   gap: 14px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
 }
 
 .more {
@@ -252,6 +272,9 @@ a {
 
 .msg {
   max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .msg.user .bubble {
@@ -262,6 +285,8 @@ a {
   width: fit-content;
   max-width: 92%;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
   line-height: 1.45;
   font-size: 15px;
 }
@@ -269,6 +294,13 @@ a {
 .msg.assistant {
   font-size: 15px;
   line-height: 1.55;
+  min-width: 0;
+}
+
+.msg.assistant .md {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .msg.assistant .md p {
@@ -293,9 +325,12 @@ a {
   border: 1px solid var(--line);
   border-radius: 12px;
   padding: 12px;
-  overflow: auto;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
   font-size: 12.5px;
   line-height: 1.45;
+  -webkit-overflow-scrolling: touch;
 }
 
 .msg.assistant pre code {
@@ -308,6 +343,10 @@ a {
   font-size: 13px;
   line-height: 1.45;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .thought summary {
@@ -316,7 +355,8 @@ a {
 }
 
 .tool {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 8px;
   align-items: baseline;
   font-size: 12.5px;
@@ -325,22 +365,31 @@ a {
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--bg-2);
+  max-width: 100%;
+  min-width: 0;
 }
 
 .tool b {
   color: var(--text);
   font-weight: 600;
+  white-space: nowrap;
+}
+
+.tool span:not(.status) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .tool .status {
-  margin-left: auto;
   color: var(--faint);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .composer {
-  position: sticky;
-  bottom: 0;
+  flex: none;
   padding: 8px 12px calc(10px + var(--safe-b) + var(--kb));
   background: color-mix(in srgb, var(--bg) 92%, transparent);
   backdrop-filter: blur(16px);
@@ -348,10 +397,13 @@ a {
   display: flex;
   gap: 8px;
   align-items: flex-end;
+  width: 100%;
+  max-width: 100%;
 }
 
 .composer textarea {
   flex: 1;
+  min-width: 0;
   resize: none;
   min-height: 44px;
   max-height: 140px;
@@ -384,6 +436,10 @@ a {
   background: var(--bg-3);
   color: var(--muted);
   font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
 }
 
 .banner.warn {

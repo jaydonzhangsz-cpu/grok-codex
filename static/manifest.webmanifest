@@ -1,6 +1,6 @@
 {
-  "name": "GrokCodeX",
-  "short_name": "GrokCodeX",
+  "name": "grok-codex",
+  "short_name": "grok-codex",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0e0e0c",

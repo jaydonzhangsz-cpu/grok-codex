@@ -149,7 +149,7 @@ function renderList() {
 
   return `
     <div class="shell">
-      <div class="topbar"><h1>GrokCodeX</h1><button class="text-btn" id="logout">退出</button></div>
+      <div class="topbar"><h1>grok-codex</h1><button class="text-btn" id="logout">退出</button></div>
       <label class="search">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
         <input id="q" placeholder="搜索标题、路径、内容" value="${escapeHtml(state.query)}" />
@@ -243,7 +243,7 @@ function renderPair() {
       <div class="group-label">2. 验证器扫这个码</div>
       <div class="qr-wrap">${totp ? `<img alt="totp" src="${qrSrc(totp)}">` : ""}</div>
       <div class="url-box">${escapeHtml(state.totpSecret)}</div>
-      <p class="hint">Authenticator 里应出现「GrokCodeX」。手机打开链接后输入 6 位动态码。本机浏览器不用验证码。</p>
+      <p class="hint">Authenticator 里应出现「grok-codex」。手机打开链接后输入 6 位动态码。本机浏览器不用验证码。</p>
       <p class="hint">${escapeHtml(state.host || "")}</p>
       <button class="fab" id="enter-list" style="position:static;margin-top:12px">打开会话列表</button>
     </div>`;
@@ -253,7 +253,7 @@ function renderLogin() {
   return `
     <div class="pair">
       <h1>授权访问这台电脑</h1>
-      <p>输入 Google Authenticator 里 GrokCodeX 的 6 位动态码。光有链接不够。</p>
+      <p>输入 Google Authenticator 里 grok-codex 的 6 位动态码。光有链接不够。</p>
       <form id="login-form">
         <input class="totp-input" id="totp" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="000000" value="${escapeHtml(state.totpCode)}" />
         <label class="remember"><input type="checkbox" id="remember" ${state.remember ? "checked" : ""}/> 记住这台手机 7 天</label>
@@ -360,8 +360,7 @@ function bind() {
 
 function scrollThread() {
   const thread = document.getElementById("thread");
-  if (thread) thread.scrollIntoView({ block: "end" });
-  window.scrollTo(0, document.body.scrollHeight);
+  if (thread) thread.scrollTop = thread.scrollHeight;
 }
 
 async function loadSessions() {
