@@ -5,11 +5,13 @@ from __future__ import annotations
 
 import argparse
 import base64
+import fcntl
 import hashlib
 import hmac
 import json
 import os
 import re
+import termios
 import secrets
 import shutil
 import signal
@@ -284,26 +286,127 @@ def controlling_tty(pid: int) -> Path | None:
             capture_output=True,
             text=True,
         )
+        name = out.stdout.strip()
+        if name and name not in {"??", "?", "ttys???"}:
+            path = Path(name) if name.startswith("/") else Path("/dev") / name
+            if path.exists():
+                return path
     except OSError:
+        pass
+    try:
+        out = subprocess.run(
+            ["lsof", "-p", str(pid), "-a", "-d", "0", "-Fn"],
+            capture_output=True,
+            text=True,
+        )
+        for line in out.stdout.splitlines():
+            if line.startswith("n/dev/"):
+                path = Path(line[1:].split()[0])
+                if path.exists():
+                    return path
+    except OSError:
+        pass
+    return None
+
+
+def _tty_in(fd: int, data: bytes) -> None:
+    """TIOCSTI only works on a pty we own. On the Grok Terminal tty it is EACCES."""
+    try:
+        for i in range(len(data)):
+            fcntl.ioctl(fd, termios.TIOCSTI, data[i : i + 1])
+        return
+    except OSError:
+        os.write(fd, data)
+
+
+def _pid_comm(pid: int) -> str:
+    try:
+        return subprocess.check_output(
+            ["ps", "-p", str(pid), "-o", "comm="], text=True
+        ).strip()
+    except (OSError, subprocess.CalledProcessError):
+        return ""
+
+
+def _pid_ppid(pid: int) -> int | None:
+    try:
+        raw = subprocess.check_output(
+            ["ps", "-p", str(pid), "-o", "ppid="], text=True
+        ).strip()
+        return int(raw) if raw else None
+    except (OSError, subprocess.CalledProcessError, ValueError):
         return None
-    name = out.stdout.strip()
-    if not name or name in {"??", "?", "ttys???"}:
-        return None
-    path = Path(name) if name.startswith("/") else Path("/dev") / name
-    return path if path.exists() else None
+
+
+def ancestor_named(pid: int, names: tuple[str, ...]) -> str | None:
+    cur = pid
+    for _ in range(10):
+        comm = _pid_comm(cur)
+        base = Path(comm).name
+        if base in names or comm in names:
+            return base or comm
+        parent = _pid_ppid(cur)
+        if not parent or parent in {0, 1} or parent == cur:
+            return None
+        cur = parent
+    return None
+
+
+def inject_via_terminal(tty: Path, text: str) -> None:
+    """Send text+Enter through Terminal's PTY master (`do script in tab`).
+
+    Writing to /dev/ttys* only paints the screen. TIOCSTI is EACCES on
+    another process's tty. Terminal.app `do script in tab` writes the
+    master side, which is what Grok actually reads.
+    """
+    b64 = base64.b64encode(text.encode("utf-8")).decode("ascii")
+    tty_key = tty.name
+    script = f'''
+set msg to do shell script "printf %s {b64} | base64 -D"
+tell application "Terminal"
+  repeat with w in windows
+    repeat with t in tabs of w
+      try
+        if (tty of t as string) contains "{tty_key}" then
+          do script msg in t
+          return
+        end if
+      end try
+    end repeat
+  end repeat
+  error "no Terminal tab for {tty_key}"
+end tell
+'''
+    proc = subprocess.run(
+        ["osascript"],
+        input=script,
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode != 0:
+        err = (proc.stderr or proc.stdout or "osascript failed").strip()
+        raise RuntimeError(f"没法写入 Terminal 标签页: {err}")
 
 
 def inject_into_tui(pid: int, text: str) -> None:
-    """Type a prompt into the live Grok TUI by writing to its terminal."""
+    """Submit a prompt into the live Grok TUI as real keystrokes."""
     tty = controlling_tty(pid)
     if not tty:
         raise RuntimeError("找不到电脑 TUI 的终端")
     body = text.replace("\r\n", "\n").replace("\r", "\n")
-    # Bracketed paste then Enter (CR). Works with ratatui/crossterm raw mode.
-    payload = "\x1b[200~" + body + "\x1b[201~\r"
-    fd = os.open(str(tty), os.O_WRONLY | getattr(os, "O_NOCTTY", 0))
+    if ancestor_named(pid, ("Terminal",)):
+        inject_via_terminal(tty, body)
+        return
+    flags = os.O_RDWR | getattr(os, "O_NOCTTY", 0)
+    fd = os.open(str(tty), flags)
     try:
-        os.write(fd, payload.encode("utf-8"))
+        _tty_in(fd, ("\x1b[200~" + body + "\x1b[201~").encode("utf-8"))
+        time.sleep(0.08)
+        _tty_in(fd, b"\r")
+        time.sleep(0.04)
+        _tty_in(fd, b"\x1b[13;2~")
+        _tty_in(fd, b"\x1b[13;5~")
+        _tty_in(fd, b"\x0f")
     finally:
         os.close(fd)
 
