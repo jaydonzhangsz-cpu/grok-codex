@@ -50,6 +50,7 @@ grok-codex  -->  本机 grok  -->  ~/.grok/sessions
 
 - 📂 Codex 风格 Recents：标题、项目、时间、实时会话
 - 💬 完整对话：用户、回复、思考、工具
+- 🔄 和电脑 TUI 双向同步：手机发的电脑看得到，电脑回的手机跟得上
 - 🆕 续聊，或选工作目录开新会话
 - 📡 4G 也能用（Cloudflare Tunnel）
 - 🔑 TOTP 第二因素（Google Authenticator / 1Password / 系统密码）

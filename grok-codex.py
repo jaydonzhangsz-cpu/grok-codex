@@ -277,6 +277,37 @@ def pid_alive(pid: int | None) -> bool:
         return False
 
 
+def controlling_tty(pid: int) -> Path | None:
+    try:
+        out = subprocess.run(
+            ["ps", "-p", str(pid), "-o", "tty="],
+            capture_output=True,
+            text=True,
+        )
+    except OSError:
+        return None
+    name = out.stdout.strip()
+    if not name or name in {"??", "?", "ttys???"}:
+        return None
+    path = Path(name) if name.startswith("/") else Path("/dev") / name
+    return path if path.exists() else None
+
+
+def inject_into_tui(pid: int, text: str) -> None:
+    """Type a prompt into the live Grok TUI by writing to its terminal."""
+    tty = controlling_tty(pid)
+    if not tty:
+        raise RuntimeError("找不到电脑 TUI 的终端")
+    body = text.replace("\r\n", "\n").replace("\r", "\n")
+    # Bracketed paste then Enter (CR). Works with ratatui/crossterm raw mode.
+    payload = "\x1b[200~" + body + "\x1b[201~\r"
+    fd = os.open(str(tty), os.O_WRONLY | getattr(os, "O_NOCTTY", 0))
+    try:
+        os.write(fd, payload.encode("utf-8"))
+    finally:
+        os.close(fd)
+
+
 def load_active() -> dict[str, dict[str, Any]]:
     if not ACTIVE_PATH.exists():
         return {}
@@ -575,6 +606,46 @@ def transcript(session_id: str, before: int | None = None, max_bytes: int = 1_50
         "items": items,
         "file_size": size,
         "next_before": next_before,
+        "cursor": size,
+    }
+
+
+def sync_since(session_id: str, since: int) -> dict[str, Any] | None:
+    detail = session_detail(session_id)
+    if not detail:
+        return None
+    path = Path(detail["updates_path"])
+    if not path.exists():
+        return {"session": detail, "items": [], "file_size": 0, "cursor": 0}
+    size = path.stat().st_size
+    if since < 0:
+        since = 0
+    if since > size:
+        since = 0
+    if since == size:
+        return {"session": detail, "items": [], "file_size": size, "cursor": since}
+    with path.open("rb") as fh:
+        fh.seek(since)
+        blob = fh.read()
+    last_nl = blob.rfind(b"\n")
+    if last_nl < 0:
+        return {"session": detail, "items": [], "file_size": size, "cursor": since}
+    complete = blob[: last_nl + 1]
+    cursor = since + len(complete)
+    events: list[dict[str, Any]] = []
+    for line in complete.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            events.append(json.loads(line))
+        except json.JSONDecodeError:
+            continue
+    return {
+        "session": detail,
+        "items": fold_events(events),
+        "file_size": size,
+        "cursor": cursor,
     }
 
 
@@ -905,6 +976,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(404, {"error": "session not found"})
             return self._json(200, data)
 
+        if path.startswith("/api/sessions/") and path.endswith("/sync"):
+            if not self.require_auth():
+                return
+            sid = path.split("/")[3]
+            raw_since = (qs.get("since") or ["0"])[0]
+            since_n = int(raw_since) if raw_since.isdigit() else 0
+            data = sync_since(sid, since_n)
+            if not data:
+                return self._json(404, {"error": "session not found"})
+            return self._json(200, data)
+
         if path.startswith("/api/sessions/") and path.endswith("/live"):
             if not self.require_auth():
                 return
@@ -958,6 +1040,26 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(404, {"error": "session not found"})
                 cwd = cwd or detail["cwd"]
                 session_id = detail["id"]
+                if detail.get("live") and detail.get("pid"):
+                    try:
+                        inject_into_tui(int(detail["pid"]), prompt)
+                    except (OSError, RuntimeError) as exc:
+                        return self._json(
+                            500,
+                            {
+                                "error": f"没法写进电脑 TUI: {exc}",
+                                "live": True,
+                                "session_id": session_id,
+                            },
+                        )
+                    return self._json(
+                        200,
+                        {
+                            "injected": True,
+                            "session_id": session_id,
+                            "cwd": cwd or detail["cwd"],
+                        },
+                    )
             cwd = cwd or str(Path.home())
             if not Path(cwd).is_dir():
                 return self._json(400, {"error": f"cwd 不存在: {cwd}"})

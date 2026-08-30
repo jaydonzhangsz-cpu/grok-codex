@@ -160,24 +160,62 @@ function renderList() {
     </div>`;
 }
 
+function itemHTML(item) {
+  if (item.kind === "user") {
+    return `<div class="msg user"><div class="bubble">${escapeHtml(item.text)}</div></div>`;
+  }
+  if (item.kind === "thought") {
+    return `<details class="thought"><summary>思考</summary>${escapeHtml(item.text)}</details>`;
+  }
+  if (item.kind === "tool") {
+    const t = item.tool || {};
+    return `<div class="tool"><b>${escapeHtml(t.name || "tool")}</b><span>${escapeHtml(t.detail || t.title || "")}</span><span class="status">${escapeHtml(t.status || "")}</span></div>`;
+  }
+  return `<div class="msg assistant">${renderMd(item.text)}</div>`;
+}
+
+function threadInnerHTML() {
+  const items = state.items.map(itemHTML).join("");
+  return `${state.nextBefore ? `<button class="more" id="older">加载更早</button>` : ""}${items || `<div class="empty">还没有消息</div>`}`;
+}
+
+function bannerText(s) {
+  s = s || {};
+  const bits = [s.cwd || ""];
+  if (s.live) bits.push("双向同步中");
+  if (s.model) bits.push(s.model);
+  return bits.filter(Boolean).join(" · ");
+}
+
+function patchThread() {
+  const thread = document.getElementById("thread");
+  if (!thread) return;
+  const nearBottom = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 120;
+  thread.innerHTML = threadInnerHTML();
+  const older = document.getElementById("older");
+  if (older) older.addEventListener("click", () => loadTranscript(true));
+  if (nearBottom) thread.scrollTop = thread.scrollHeight;
+  const banner = document.querySelector(".banner");
+  if (banner && state.session) {
+    banner.className = "banner" + (state.session.live ? " warn" : "");
+    banner.textContent = bannerText(state.session);
+  }
+  const running = document.querySelector(".running");
+  if (state.session && state.session.live) {
+    if (!running) {
+      const el = document.createElement("div");
+      el.className = "running";
+      el.textContent = "正在同步电脑上的回复…";
+      const threadEl = document.getElementById("thread");
+      if (threadEl) threadEl.parentNode.insertBefore(el, threadEl);
+    }
+  } else if (running && !state.running) {
+    running.remove();
+  }
+}
+
 function renderChat() {
   const s = state.session || {};
-  const items = state.items
-    .map((item) => {
-      if (item.kind === "user") {
-        return `<div class="msg user"><div class="bubble">${escapeHtml(item.text)}</div></div>`;
-      }
-      if (item.kind === "thought") {
-        return `<details class="thought"><summary>思考</summary>${escapeHtml(item.text)}</details>`;
-      }
-      if (item.kind === "tool") {
-        const t = item.tool || {};
-        return `<div class="tool"><b>${escapeHtml(t.name || "tool")}</b><span>${escapeHtml(t.detail || t.title || "")}</span><span class="status">${escapeHtml(t.status || "")}</span></div>`;
-      }
-      return `<div class="msg assistant">${renderMd(item.text)}</div>`;
-    })
-    .join("");
-
   return `
     <div class="chat">
       <div class="topbar">
@@ -185,18 +223,13 @@ function renderChat() {
         <h1>${escapeHtml(s.title || "会话")}</h1>
         ${state.running ? `<button class="icon-btn" id="stop">${icon("stop")}</button>` : ""}
       </div>
-      <div class="banner ${s.live ? "warn" : ""}">
-        ${escapeHtml(s.cwd || "")}
-        ${s.live ? " · TUI 正在占用此会话，发消息可能冲突" : ""}
-        ${s.model ? " · " + escapeHtml(s.model) : ""}
-      </div>
-      ${state.running ? `<div class="running">电脑上的 Grok 正在处理…</div>` : ""}
+      <div class="banner ${s.live ? "warn" : ""}">${escapeHtml(bannerText(s))}</div>
+      ${state.running || s.live ? `<div class="running">${s.live ? "正在同步电脑上的回复…" : "电脑上的 Grok 正在处理…"}</div>` : ""}
       <div class="thread" id="thread">
-        ${state.nextBefore ? `<button class="more" id="older">加载更早</button>` : ""}
-        ${items || `<div class="empty">还没有消息</div>`}
+        ${threadInnerHTML()}
       </div>
       <form class="composer" id="composer">
-        <textarea id="prompt" rows="1" placeholder="发消息给这台电脑上的 Grok">${escapeHtml(state.prompt)}</textarea>
+        <textarea id="prompt" rows="1" placeholder="${s.live ? "发到电脑 TUI，两边都会看到" : "发消息给这台电脑上的 Grok"}">${escapeHtml(state.prompt)}</textarea>
         <button class="send" ${state.running ? "disabled" : ""}>${icon("send")}</button>
       </form>
     </div>`;
@@ -399,6 +432,7 @@ async function loadTranscript(older) {
     state.nextBefore = data.next_before;
     if (older) state.items = (data.items || []).concat(state.items);
     else state.items = data.items || [];
+    state.cursor = data.cursor || data.file_size || state.fileSize;
     render();
   } catch (err) {
     state.error = err.message;
@@ -406,35 +440,49 @@ async function loadTranscript(older) {
   }
 }
 
-let liveSource = null;
+let liveTimer = null;
 let runSource = null;
 
 function stopLive() {
-  if (liveSource) {
-    liveSource.close();
-    liveSource = null;
+  if (liveTimer) {
+    clearInterval(liveTimer);
+    liveTimer = null;
   }
+}
+
+async function pollLive() {
+  if (state.view !== "chat" || !state.session || !state.session.id) return;
+  const sid = state.session.id;
+  const since = state.cursor || state.fileSize || 0;
+  try {
+    const data = await api(`/api/sessions/${sid}/sync?since=${since}`);
+    if (data.session) {
+      state.session = Object.assign({}, state.session, data.session);
+    }
+    if (typeof data.cursor === "number") state.cursor = data.cursor;
+    if (typeof data.file_size === "number") state.fileSize = data.file_size;
+    if (data.items && data.items.length) {
+      mergeItems(data.items);
+      patchThread();
+    } else {
+      const banner = document.querySelector(".banner");
+      if (banner) {
+        banner.className = "banner" + (state.session.live ? " warn" : "");
+        banner.textContent = bannerText(state.session);
+      }
+    }
+  } catch (_) {}
 }
 
 function startLive() {
   stopLive();
   if (!state.session) return;
-  const sid = state.session.id;
-  const url = `/api/sessions/${sid}/live?since=${state.fileSize || 0}`;
-  liveSource = new EventSource(url);
-  liveSource.onmessage = (ev) => {
-    const data = JSON.parse(ev.data);
-    if (data.type === "append" && data.items && data.items.length) {
-      mergeItems(data.items);
-      state.fileSize = data.file_size || state.fileSize;
-      if (state.view === "chat") render();
-    }
-  };
+  pollLive();
+  liveTimer = setInterval(pollLive, 700);
 }
 
 function mergeItems(incoming) {
   incoming.forEach((item) => {
-    const last = state.items[state.items.length - 1];
     if (item.kind === "tool" && item.tool && item.tool.id) {
       const existing = state.items.find((x) => x.kind === "tool" && x.tool && x.tool.id === item.tool.id);
       if (existing) {
@@ -443,8 +491,16 @@ function mergeItems(incoming) {
         return;
       }
     }
+    const last = state.items[state.items.length - 1];
     if (last && last.kind === item.kind && item.kind !== "tool") {
-      last.text += item.text || "";
+      const a = last.text || "";
+      const b = item.text || "";
+      if (!b || a === b || a.endsWith(b)) return;
+      if (b.startsWith(a)) {
+        last.text = b;
+        return;
+      }
+      last.text = a + b;
       return;
     }
     state.items.push(item);
@@ -496,17 +552,23 @@ async function sendPrompt() {
     state.session = state.session || { title: text.slice(0, 32), cwd: state.newCwd };
   }
   render();
+  startLive();
   try {
     const payload = { prompt: text };
     if (!isNew && state.session && state.session.id) payload.session_id = state.session.id;
     if (state.newCwd && isNew) payload.cwd = state.newCwd;
     if (state.session && state.session.cwd) payload.cwd = payload.cwd || state.session.cwd;
     const data = await api("/api/prompt", { method: "POST", body: JSON.stringify(payload) });
-    state.runId = data.run_id;
     if (data.session_id) {
       state.session = Object.assign({}, state.session, { id: data.session_id });
     }
-    listenRun(data.run_id);
+    if (data.injected) {
+      state.running = false;
+      patchThread();
+      return;
+    }
+    state.runId = data.run_id;
+    if (data.run_id) listenRun(data.run_id);
   } catch (err) {
     state.running = false;
     state.items.push({ kind: "assistant", text: "发送失败: " + err.message });
@@ -536,15 +598,10 @@ function listenRun(runId) {
     const item = streamEventToItem(event);
     if (item) {
       mergeItems([item]);
-      render();
+      patchThread();
     }
   };
-  runSource.onerror = () => {
-    if (state.running) {
-      state.running = false;
-      render();
-    }
-  };
+  runSource.onerror = () => {};
 }
 
 async function cancelRun() {

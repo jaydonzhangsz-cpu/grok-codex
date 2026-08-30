@@ -50,6 +50,7 @@ No router port. No same-Wi-Fi requirement. Quick Tunnels (`*.trycloudflare.com`)
 
 - 📂 Codex-style recents: titles, project, time, live agents
 - 💬 Full transcript: user, assistant, thinking, tools
+- 🔄 Live TUI sync: phone and desktop see the same session; phone sends land in the open TUI
 - 🆕 Continue a session or start a new one in a chosen directory
 - 📡 Works on cellular through Cloudflare Tunnel
 - 🔑 TOTP second factor (Google Authenticator, 1Password, iOS Passwords)
